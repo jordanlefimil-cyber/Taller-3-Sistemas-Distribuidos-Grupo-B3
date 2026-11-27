@@ -1,0 +1,102 @@
+{
+  "contexto": "Centro de eventos: organización de un evento",
+  "seccion": "B",
+  "variante": "B5",
+  "clave": "clave-eventos-b",
+  "campos": {
+    "op": "id_evento",
+    "recursos": "recursos",
+    "solicitante": "organizador"
+  },
+  "puertos": {
+    "gateway": 4000,
+    "gateway2": 4010,
+    "balanceador": 4050,
+    "orquestador": 4001
+  },
+  "servicios": [
+    {
+      "id": "sala",
+      "puerto": 4101,
+      "base": "/salas",
+      "ops": {
+        "reservar": "/reservar",
+        "liberar": "/soltar",
+        "emitir": "/emitir",
+        "notificar": "/notificar"
+      },
+      "bd": "kv",
+      "capacidad": 4,
+      "recurso": "sala"
+    },
+    {
+      "id": "sonido",
+      "puerto": 4102,
+      "base": "/equipos",
+      "ops": {
+        "reservar": "/reservar",
+        "liberar": "/soltar",
+        "emitir": "/emitir",
+        "notificar": "/notificar"
+      },
+      "bd": "sql",
+      "capacidad": 3,
+      "recurso": "equipo de sonido"
+    },
+    {
+      "id": "catering",
+      "puerto": 4103,
+      "base": "/servicios",
+      "ops": {
+        "reservar": "/reservar",
+        "liberar": "/soltar",
+        "emitir": "/emitir",
+        "notificar": "/notificar"
+      },
+      "bd": "kv",
+      "capacidad": 4,
+      "recurso": "servicio de catering"
+    }
+  ],
+  "pasos": [
+    {
+      "nombre": "reservar la sala",
+      "servicio": 1,
+      "accion": "reservar",
+      "compensa": "liberar"
+    },
+    {
+      "nombre": "reservar el equipo de sonido",
+      "servicio": 2,
+      "accion": "reservar",
+      "compensa": "liberar"
+    },
+    {
+      "nombre": "reservar el catering",
+      "servicio": 0,
+      "accion": "reservar",
+      "compensa": "liberar"
+    },
+    {
+      "nombre": "emitir el contrato (pivote)",
+      "servicio": 1,
+      "accion": "emitir"
+    },
+    {
+      "nombre": "notificar a los asistentes",
+      "servicio": 2,
+      "accion": "notificar",
+      "reintentable": true
+    }
+  ],
+  "timeout_paso": 2.0,
+  "reintentos_final": 4,
+  "espera_reintento": 0.3,
+  "reintentos_comp": 30,
+  "extra": "lamport",
+  "desfase": [
+    -0.6,
+    1.1,
+    0.4
+  ]
+}
