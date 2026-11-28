@@ -14,14 +14,34 @@ app = App('gateway:%d' % PUERTO)
 def clave_valida(solicitud):
     """True si la solicitud trae el encabezado X-Clave igual a CFG['clave']."""
     # Los encabezados llegan en solicitud.encabezados con los nombres en minuscula: 'x-clave'.
-    raise NotImplementedError('TODO: completa esta funcion')
-
+    encabezados = getattr(solicitud, 'encabezados', None) or {}
+    clave = encabezados.get('x-clave')
+    return isinstance(clave, str) and clave == CFG.get('clave')
+   
 
 def cuerpo_valido(cuerpo):
     """True si el cuerpo es un dict con CAMPO_SOL (texto no vacio) y CAMPO_REC (lista de EXACTAMENTE 3
     textos no vacios).  CAMPO_OP es opcional: si viene debe ser texto no vacio."""
     # Revisa cada condicion; devuelve False si alguna falla.
-    raise NotImplementedError('TODO: completa esta funcion')
+    if not isinstance(cuerpo, dict):
+        return False
+
+    solicitante = cuerpo.get(CAMPO_SOL)
+    if not isinstance(solicitante, str) or not solicitante.strip():
+        return False
+    recursos = cuerpo.get(CAMPO_REC)
+    if not isinstance(recursos, list) or len(recursos) != 3:
+        return False
+    if not all(isinstance(r, str) and r.strip() for r in recursos):
+        return False
+
+    if CAMPO_OP in cuerpo and cuerpo[CAMPO_OP] is not None:
+        op = cuerpo[CAMPO_OP]
+        if not isinstance(op, str) or not op.strip():
+            return False
+
+    return True
+    
 
 
 def reenviar(metodo, ruta, cuerpo=None):
@@ -29,7 +49,18 @@ def reenviar(metodo, ruta, cuerpo=None):
     # Usa llamar_servicio(URL_ORQUESTADOR + ruta, metodo, cuerpo). Si lanza ServicioNoDisponible
     # responde error(502, 'orquestador_no_disponible', ...). Agrega a la respuesta (si es dict)
     # el campo 'instancia' con PUERTO (asi se ve cual gateway atendio).
-    raise NotImplementedError('TODO: completa esta funcion')
+    try:
+        codigo = llamar_servicio(URL_ORQUESTADOR + ruta, metodo, cuerpo)
+        respuesta = llamar_servicio(URL_ORQUESTADOR + ruta, metodo, cuerpo)
+    except ServicioNoDisponible as exc:
+        return error(502, 'orquestador_no_disponible', f'No se pudo contactar al orquestador: {exc}')
+
+    if isinstance(respuesta, dict):
+        respuesta = dict(respuesta, instancia=PUERTO)
+    elif respuesta is None:
+        respuesta = {'instancia': PUERTO}
+
+    return codigo, respuesta
 
 
 # ------------------------------------------------------------------ lo de abajo ya viene resuelto
