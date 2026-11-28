@@ -31,7 +31,33 @@ def reservar(op, recursos):
     # Si todos tienen cupo -> baja 1 a cada uno (guardar_cupo), guarda RESERVADO con la lista
     # de recursos y responde 200.   TODO eso debe ocurrir dentro de con_bloqueos(...) con una clave
     # por recurso y una por operacion, para que dos peticiones no se pisen entre el leer y el guardar.
-    raise NotImplementedError('TODO: completa esta funcion')
+    claves_reservas = ['op: ' + op] + ['rec: ' + r for r in recursos]
+    def seccion_critica():
+     with con_bloqueos(claves_reservas):
+        registro = almacen.leer_op(op)
+        if registro is not None:
+            estado = registro.get('estado')
+            if estado in ('RESERVADO', 'EMITIDO', 'NOTIFICADO'):
+                return 200, {'estado': estado}
+            if estado == 'LIBERADO':
+                return error(409, 'op_liberada', f'La operacion {op} ya fue liberada')
+            if estado == 'RECHAZADO':
+                return error(409, 'sin_cupo', f'La operacion {op} fue rechazada previamente por falta de cupo')
+
+        # Verifica si hay disponibilidad de cupo para todos los recursos
+        cupos = {r: almacen.leer_cupo(r, S['capacidad']) for r in recursos}
+        sin = [r for r in recursos if cupos[r] <= 0]
+        if sin:                                       # todo o nada: no se toca ningun cupo
+            almacen.guardar_op(op, {'estado': 'RECHAZADO', 'recursos': list(recursos)})
+            return error(409, 'sin_cupo', f'Sin cupo disponible para el recurso: {r}')
+ 
+        for r in recursos:
+            almacen.guardar_cupo(r, cupos[r] - 1)
+        almacen.guardar_op(op, {'estado': 'RESERVADO', 'recursos': list(recursos)})
+        return 200, {'estado': 'RESERVADO'}
+
+    return con_bloqueos(claves_reservas(op, recursos), seccion_critica)
+   
 
 
 def liberar(op, recursos):
@@ -42,7 +68,36 @@ def liberar(op, recursos):
     # LIBERADO y responde 200.  Si ya esta LIBERADO o RECHAZADO: responde 200 sin hacer nada mas.
     # Si esta EMITIDO o NOTIFICADO: responde 409 no_compensable.
     # Usa con_bloqueos con las mismas claves que reservar (la operacion y sus recursos).
-    raise NotImplementedError('TODO: completa esta funcion')
+    # Primero verificamos si la operacion existe para conocer exactamente que recursos reservo
+    registro_previo = almacen.leer_op(op)
+    recursos_bloqueados = registro_previo.get('recursos', recursos) if registro_previo else recursos
+    claves = ['op:' + op] + ['rec:' + r for r in (recursos_bloqueados or [])]
+    def seccion_critica():
+     with con_bloqueos(claves):
+        registro = almacen.leer_op(op)
+        if registro is None:
+            # Si aun no ha llegado el reservar, se marca LIBERADO para rechazar reservas tardias
+            almacen.guardar_op(op, {'estado': 'LIBERADO', 'recursos': []})
+            return 200, {'estado': 'LIBERADO'}
+
+        estado = registro.get('estado')
+        if estado in ('EMITIDO', 'NOTIFICADO'):
+            return error(409, 'no_compensable', f'La operacion {op} ya fue emitida y no se puede compensar')
+
+        if estado in ('LIBERADO', 'RECHAZADO'):
+            return 200, {'estado': 'LIBERADO'}
+
+        if estado == 'RESERVADO':
+            recs_guardados = registro.get('recursos', [])
+            for r in recs_guardados:
+                cupo = almacen.leer_cupo(r, S['capacidad'])
+                almacen.guardar_cupo(r, cupo + 1)
+            almacen.guardar_op(op, 'LIBERADO', recs_guardados)
+            return 200, {'estado': 'LIBERADO'}
+
+        return 200, {'estado': 'LIBERADO'}
+    
+    return con_bloqueos(claves(op, recursos_bloqueados), seccion_critica)
 
 
 def emitir(op, recursos):
@@ -51,7 +106,17 @@ def emitir(op, recursos):
     # Dentro de con_bloqueos(['op:' + op], ...): si la operacion esta LIBERADA responde 409 op_liberada;
     # si ya esta EMITIDO o NOTIFICADO responde 200 {'estado': 'EMITIDO'} sin tocar nada;
     # en otro caso la guarda como EMITIDO y responde 200.
-    raise NotImplementedError('TODO: completa esta funcion')
+    def seccion_critica():
+     registro = almacen.leer_op(op) or {}
+     estado = registro.get('estado')
+     if estado == 'LIBERADO':
+            return error(409, 'op_liberada', 'La operacion %s ya fue liberada' % op)
+     if estado in ('EMITIDO', 'NOTIFICADO'):
+            return 200, {'estado': 'EMITIDO'}
+     almacen.guardar_op(op, {'estado': 'EMITIDO', 'recursos': registro.get('recursos') or list(recursos)})
+     return 200, {'estado': 'EMITIDO'}
+
+    return con_bloqueos(['op:' + op], seccion_critica)
 
 
 def notificar(op, recursos):
@@ -59,7 +124,14 @@ def notificar(op, recursos):
     Respuesta:  200 {'estado': 'NOTIFICADO'}"""
     # Dentro de con_bloqueos(['op:' + op], ...): guarda la operacion como NOTIFICADO (conserva sus
     # recursos) y responde 200 {'estado': 'NOTIFICADO'}. Si ya estaba NOTIFICADO no cambia nada.
-    raise NotImplementedError('TODO: completa esta funcion')
+    def seccion_critica():
+     registro = almacen.leer_op(op) or {}
+     if registro.get('estado') != 'NOTIFICADO':
+            almacen.guardar_op(op, {'estado': 'NOTIFICADO',
+                                    'recursos': registro.get('recursos') or list(recursos)})
+     return 200, {'estado': 'NOTIFICADO'}
+ 
+    return con_bloqueos(['op:' + op], seccion_critica)
 
 
 # ------------------------------------------------------------------ lo de abajo ya viene resuelto
