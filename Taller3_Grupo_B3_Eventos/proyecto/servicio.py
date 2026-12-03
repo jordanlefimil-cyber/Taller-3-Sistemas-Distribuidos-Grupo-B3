@@ -54,14 +54,13 @@ def reservar(op, recursos):
         if sin:                                       # todo o nada: no se toca ningun cupo
             almacen.guardar_op(op, {'estado': 'RECHAZADO', 'recursos': list(recursos)})
             return error(409, 'sin_cupo', 'Sin cupo disponible para: ' + ', '.join(sin))
- 
+
         for r in recursos:
             almacen.guardar_cupo(r, cupos[r] - 1)
         almacen.guardar_op(op, {'estado': 'RESERVADO', 'recursos': list(recursos)})
         return 200, {'estado': 'RESERVADO'}
 
     return con_bloqueos(claves_reservas, seccion_critica)
-   
 
 
 def liberar(op, recursos):
@@ -99,7 +98,7 @@ def liberar(op, recursos):
             return 200, {'estado': 'LIBERADO'}
 
         return 200, {'estado': 'LIBERADO'}
-    
+
     return con_bloqueos(claves, seccion_critica)
 
 
@@ -110,14 +109,14 @@ def emitir(op, recursos):
     # si ya esta EMITIDO o NOTIFICADO responde 200 {'estado': 'EMITIDO'} sin tocar nada;
     # en otro caso la guarda como EMITIDO y responde 200.
     def seccion_critica():
-     registro = almacen.leer_op(op) or {}
-     estado = registro.get('estado')
-     if estado == 'LIBERADO':
+        registro = almacen.leer_op(op) or {}
+        estado = registro.get('estado')
+        if estado == 'LIBERADO':
             return error(409, 'op_liberada', 'La operacion %s ya fue liberada' % op)
-     if estado in ('EMITIDO', 'NOTIFICADO'):
+        if estado in ('EMITIDO', 'NOTIFICADO'):
             return 200, {'estado': 'EMITIDO'}
-     almacen.guardar_op(op, {'estado': 'EMITIDO', 'recursos': registro.get('recursos') or list(recursos)})
-     return 200, {'estado': 'EMITIDO'}
+        almacen.guardar_op(op, {'estado': 'EMITIDO', 'recursos': registro.get('recursos') or list(recursos)})
+        return 200, {'estado': 'EMITIDO'}
 
     return con_bloqueos(['op:' + op], seccion_critica)
 
@@ -128,12 +127,12 @@ def notificar(op, recursos):
     # Dentro de con_bloqueos(['op:' + op], ...): guarda la operacion como NOTIFICADO (conserva sus
     # recursos) y responde 200 {'estado': 'NOTIFICADO'}. Si ya estaba NOTIFICADO no cambia nada.
     def seccion_critica():
-     registro = almacen.leer_op(op) or {}
-     if registro.get('estado') != 'NOTIFICADO':
+        registro = almacen.leer_op(op) or {}
+        if registro.get('estado') != 'NOTIFICADO':
             almacen.guardar_op(op, {'estado': 'NOTIFICADO',
                                     'recursos': registro.get('recursos') or list(recursos)})
-     return 200, {'estado': 'NOTIFICADO'}
- 
+        return 200, {'estado': 'NOTIFICADO'}
+
     return con_bloqueos(['op:' + op], seccion_critica)
 
 

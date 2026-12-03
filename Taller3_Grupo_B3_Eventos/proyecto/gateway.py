@@ -17,7 +17,7 @@ def clave_valida(solicitud):
     encabezados = getattr(solicitud, 'encabezados', None) or {}
     clave = encabezados.get('x-clave')
     return isinstance(clave, str) and clave == CFG.get('clave')
-   
+
 
 def cuerpo_valido(cuerpo):
     """True si el cuerpo es un dict con CAMPO_SOL (texto no vacio) y CAMPO_REC (lista de EXACTAMENTE 3
@@ -41,7 +41,7 @@ def cuerpo_valido(cuerpo):
             return False
 
     return True
-    
+
 
 
 def reenviar(metodo, ruta, cuerpo=None):
