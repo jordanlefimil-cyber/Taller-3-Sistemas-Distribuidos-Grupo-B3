@@ -35,7 +35,7 @@ def cuerpo_valido(cuerpo):
     if not all(isinstance(r, str) and r.strip() for r in recursos):
         return False
 
-    if CAMPO_OP in cuerpo and cuerpo[CAMPO_OP] is not None:
+    if CAMPO_OP in cuerpo:
         op = cuerpo[CAMPO_OP]
         if not isinstance(op, str) or not op.strip():
             return False
