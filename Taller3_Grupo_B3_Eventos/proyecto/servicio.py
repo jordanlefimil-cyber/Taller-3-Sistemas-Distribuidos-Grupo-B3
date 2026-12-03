@@ -95,7 +95,7 @@ def liberar(op, recursos):
             for r in recs_guardados:
                 cupo = almacen.leer_cupo(r, S['capacidad'])
                 almacen.guardar_cupo(r, cupo + 1)
-            almacen.guardar_op(op, 'LIBERADO', recs_guardados)
+            almacen.guardar_op(op, {'estado': 'LIBERADO', 'recursos': recs_guardados})
             return 200, {'estado': 'LIBERADO'}
 
         return 200, {'estado': 'LIBERADO'}
