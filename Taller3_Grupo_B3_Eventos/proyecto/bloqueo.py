@@ -19,7 +19,17 @@ def _candado(clave):
 def con_bloqueos(claves, funcion):
     """Toma TODAS las claves de la lista y recien ahi ejecuta funcion(). Devuelve lo que ella devuelva.
     Dos llamadas con claves en distinto orden no deben quedarse trabadas entre si."""
-    # 1. Quita claves repetidas y ordenalas (el orden fijo evita el interbloqueo).
-    # 2. Toma el candado de cada clave en ese orden (con _candado(clave)) y ejecuta funcion().
-    # 3. Suelta los candados al terminar, aunque funcion() lance un error (try/finally).
-    raise NotImplementedError('TODO: completa esta funcion')
+    # 1. sin repetidas y siempre en el mismo orden
+    orden = sorted(set(claves))
+    tomados = []
+    # 2. tomar cada candado en ese orden y recien con todos tomados, ejecutar
+    try:
+        for clave in orden:
+            candado = _candado(clave)
+            candado.acquire()
+            tomados.append(candado)
+        return funcion()
+    # 3. soltar siempre, aunque funcion() falle
+    finally:
+        for candado in reversed(tomados):
+            candado.release()
