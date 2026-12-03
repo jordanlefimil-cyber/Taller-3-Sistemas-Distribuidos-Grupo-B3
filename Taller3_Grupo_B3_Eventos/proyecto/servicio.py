@@ -20,6 +20,11 @@ almacen = Almacen(S['bd'], S['id'])
 reloj = RelojLamport()
 
 
+def claves_op(op, recursos):
+    """Claves de bloqueo compartidas por reservar y liberar: la operacion y cada recurso."""
+    return ['op:' + op] + ['rec:' + r for r in recursos]
+
+
 def reservar(op, recursos):
     """Reserva 1 cupo de CADA recurso de la lista, todo o nada. recursos: lista de 1 o 2 nombres.
     Respuestas:  200 {'estado': 'RESERVADO'}  |  409 sin_cupo  |  409 op_liberada"""
@@ -31,7 +36,7 @@ def reservar(op, recursos):
     # Si todos tienen cupo -> baja 1 a cada uno (guardar_cupo), guarda RESERVADO con la lista
     # de recursos y responde 200.   TODO eso debe ocurrir dentro de con_bloqueos(...) con una clave
     # por recurso y una por operacion, para que dos peticiones no se pisen entre el leer y el guardar.
-    claves_reservas = ['op: ' + op] + ['rec: ' + r for r in recursos]
+    claves_reservas = claves_op(op, recursos)
     def seccion_critica():
         registro = almacen.leer_op(op)
         if registro is not None:
@@ -70,7 +75,7 @@ def liberar(op, recursos):
     # Primero verificamos si la operacion existe para conocer exactamente que recursos reservo
     registro_previo = almacen.leer_op(op)
     recursos_bloqueados = registro_previo.get('recursos', recursos) if registro_previo else recursos
-    claves = ['op:' + op] + ['rec:' + r for r in (recursos_bloqueados or [])]
+    claves = claves_op(op, recursos_bloqueados or [])
     def seccion_critica():
         registro = almacen.leer_op(op)
         if registro is None:
