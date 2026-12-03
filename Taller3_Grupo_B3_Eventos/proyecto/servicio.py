@@ -53,7 +53,7 @@ def reservar(op, recursos):
         sin = [r for r in recursos if cupos[r] <= 0]
         if sin:                                       # todo o nada: no se toca ningun cupo
             almacen.guardar_op(op, {'estado': 'RECHAZADO', 'recursos': list(recursos)})
-            return error(409, 'sin_cupo', f'Sin cupo disponible para el recurso: {r}')
+            return error(409, 'sin_cupo', 'Sin cupo disponible para: ' + ', '.join(sin))
  
         for r in recursos:
             almacen.guardar_cupo(r, cupos[r] - 1)
