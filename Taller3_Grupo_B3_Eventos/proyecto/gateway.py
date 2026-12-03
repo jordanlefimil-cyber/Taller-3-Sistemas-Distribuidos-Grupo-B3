@@ -50,8 +50,7 @@ def reenviar(metodo, ruta, cuerpo=None):
     # responde error(502, 'orquestador_no_disponible', ...). Agrega a la respuesta (si es dict)
     # el campo 'instancia' con PUERTO (asi se ve cual gateway atendio).
     try:
-        codigo = llamar_servicio(URL_ORQUESTADOR + ruta, metodo, cuerpo)
-        respuesta = llamar_servicio(URL_ORQUESTADOR + ruta, metodo, cuerpo)
+        codigo, respuesta = llamar_servicio(URL_ORQUESTADOR + ruta, metodo, cuerpo)
     except ServicioNoDisponible as exc:
         return error(502, 'orquestador_no_disponible', f'No se pudo contactar al orquestador: {exc}')
 
