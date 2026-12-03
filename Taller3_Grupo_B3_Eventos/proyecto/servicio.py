@@ -33,7 +33,6 @@ def reservar(op, recursos):
     # por recurso y una por operacion, para que dos peticiones no se pisen entre el leer y el guardar.
     claves_reservas = ['op: ' + op] + ['rec: ' + r for r in recursos]
     def seccion_critica():
-     with con_bloqueos(claves_reservas):
         registro = almacen.leer_op(op)
         if registro is not None:
             estado = registro.get('estado')
@@ -56,7 +55,7 @@ def reservar(op, recursos):
         almacen.guardar_op(op, {'estado': 'RESERVADO', 'recursos': list(recursos)})
         return 200, {'estado': 'RESERVADO'}
 
-    return con_bloqueos(claves_reservas(op, recursos), seccion_critica)
+    return con_bloqueos(claves_reservas, seccion_critica)
    
 
 
@@ -73,7 +72,6 @@ def liberar(op, recursos):
     recursos_bloqueados = registro_previo.get('recursos', recursos) if registro_previo else recursos
     claves = ['op:' + op] + ['rec:' + r for r in (recursos_bloqueados or [])]
     def seccion_critica():
-     with con_bloqueos(claves):
         registro = almacen.leer_op(op)
         if registro is None:
             # Si aun no ha llegado el reservar, se marca LIBERADO para rechazar reservas tardias
@@ -97,7 +95,7 @@ def liberar(op, recursos):
 
         return 200, {'estado': 'LIBERADO'}
     
-    return con_bloqueos(claves(op, recursos_bloqueados), seccion_critica)
+    return con_bloqueos(claves, seccion_critica)
 
 
 def emitir(op, recursos):
