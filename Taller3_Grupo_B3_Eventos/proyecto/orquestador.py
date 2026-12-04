@@ -66,13 +66,26 @@ def registrar(evento):
     # quede en disco aunque el proceso muera de inmediato.
     # 4. Agregala a EVENTOS y llama a difundir(entrada) (todo dentro del mismo CERROJO).
     # 5. Devuelve la entrada.
-    raise NotImplementedError('TODO: completa esta funcion')
+    global SEQ
+    with CERROJO:
+            SEQ += 1                                                    
+            entrada = dict(evento, seq=SEQ, t=time.time())
+            anotar(entrada)                         
+            linea = json.dumps(entrada, ensure_ascii=False) + '\n'                    # 2. gancho (reloj de Lamport)
+            with open(RUTA_BIT, 'a', encoding='utf-8') as f:            # 3. UNA linea JSON, a disco ya
+                f.write(linea)
+                f.flush()
+                os.fsync(f.fileno())
+            EVENTOS.append(entrada)                                     # 4. memoria + pantallas
+            difundir(entrada)
+            return entrada 
 
 
 def difundir(entrada):
     """Manda el evento a todas las pantallas conectadas por WebSocket."""
     # Recorre app.conexiones() y envia entrada a cada una con conexion.enviar(entrada).
-    raise NotImplementedError('TODO: completa esta funcion')
+    for conexion in app.conexiones():
+            conexion.enviar(entrada)
 
 
 def al_conectar(conexion):
@@ -81,7 +94,18 @@ def al_conectar(conexion):
     # a) Envia {'tipo': 'estado', 'seq': SEQ, 'sagas': [resumen(s) para cada saga en SAGAS]}.
     # b) Si la URL trae ?desde=N (conexion.consulta.get('desde')), envia ademas cada evento de
     # EVENTOS con seq > N, en orden: asi una pantalla que se cayo se pone al dia sin repetir nada.
-    raise NotImplementedError('TODO: completa esta funcion')
+    with CERROJO:       
+            conexion.enviar({'tipo': 'estado', 'seq': SEQ, 'sagas': [resumen(s) for s in SAGAS.values()]})
+            desde_raw = (conexion.consulta or {}).get('desde')
+            if desde_raw is not None:
+                try:
+                    desde = int(desde_raw)
+                except (TypeError, ValueError):
+                    desde = None
+                if desde is not None:
+                    for ev in EVENTOS:
+                        if ev.get('seq', 0) > desde:
+                         conexion.enviar(ev)
 
 
 # ------------------------------------------------------------------ la saga
