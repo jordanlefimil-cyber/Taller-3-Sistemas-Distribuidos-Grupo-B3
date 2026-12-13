@@ -68,17 +68,17 @@ def registrar(evento):
     # 5. Devuelve la entrada.
     global SEQ
     with CERROJO:
-            SEQ += 1                                                    
-            entrada = dict(evento, seq=SEQ, t=time.time())
-            anotar(entrada)                         
-            linea = json.dumps(entrada, ensure_ascii=False) + '\n'                    # 2. gancho (reloj de Lamport)
-            with open(RUTA_BIT, 'a', encoding='utf-8') as f:            # 3. UNA linea JSON, a disco ya
-                f.write(linea)
-                f.flush()
-                os.fsync(f.fileno())
-            EVENTOS.append(entrada)                                     # 4. memoria + pantallas
-            difundir(entrada)
-            return entrada 
+        SEQ += 1
+        entrada = dict(evento, seq=SEQ, t=time.time())
+        anotar(entrada)                                         # 2. gancho (reloj de Lamport)
+        linea = json.dumps(entrada, ensure_ascii=False) + '\n'
+        with open(RUTA_BIT, 'a', encoding='utf-8') as f:        # 3. UNA linea JSON, a disco ya
+            f.write(linea)
+            f.flush()
+            os.fsync(f.fileno())
+        EVENTOS.append(entrada)                                 # 4. memoria + pantallas
+        difundir(entrada)
+        return entrada
 
 
 def difundir(entrada):
@@ -97,19 +97,19 @@ def al_conectar(conexion):
     # a) Envia {'tipo': 'estado', 'seq': SEQ, 'sagas': [resumen(s) para cada saga en SAGAS]}.
     # b) Si la URL trae ?desde=N (conexion.consulta.get('desde')), envia ademas cada evento de
     # EVENTOS con seq > N, en orden: asi una pantalla que se cayo se pone al dia sin repetir nada.
-    with CERROJO:       
-            conexion.enviar({'tipo': 'estado', 'seq': SEQ, 'sagas': [resumen(s) for s in SAGAS.values()]})
-            desde_raw = (conexion.consulta or {}).get('desde')
-            if desde_raw is not None:
-                try:
-                    desde = int(desde_raw)
-                except (TypeError, ValueError):
-                    desde = None
-                if desde is not None:
-                    for ev in EVENTOS:
-                        if ev.get('seq', 0) > desde:
-                         conexion.enviar(ev)
-            conexion.lista = True
+    with CERROJO:
+        conexion.enviar({'tipo': 'estado', 'seq': SEQ, 'sagas': [resumen(s) for s in SAGAS.values()]})
+        desde_raw = (conexion.consulta or {}).get('desde')
+        if desde_raw is not None:
+            try:
+                desde = int(desde_raw)
+            except (TypeError, ValueError):
+                desde = None
+            if desde is not None:
+                for ev in EVENTOS:
+                    if ev.get('seq', 0) > desde:
+                        conexion.enviar(ev)
+        conexion.lista = True
 
 
 # ------------------------------------------------------------------ la saga
