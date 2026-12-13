@@ -115,7 +115,13 @@ def llamar_paso(s, n, accion):
     # El servicio del paso es CFG['pasos'][n]['servicio'].  El cuerpo es
     # {CAMPO_OP: s['op'], CAMPO_REC: [s['recursos'][min(n, 2)]]}.  Llama con hablar(i, accion, cuerpo).
     # ServicioNoDisponible -> 'SIN_RESPUESTA'.  Codigo 200 -> 'OK'.  Cualquier otro codigo -> 'RECHAZO'.
-    raise NotImplementedError('TODO: completa esta funcion')
+    i = CFG['pasos'][n]['servicio']
+    cuerpo = {CAMPO_OP: s['op'], CAMPO_REC: [s['recursos'][min(n, 2)]]}
+    try:
+        codigo, _ = hablar(i, accion, cuerpo)
+    except ServicioNoDisponible:
+        return 'SIN_RESPUESTA'
+    return 'OK' if codigo == 200 else 'RECHAZO'
 
 
 def correr_saga(s):
@@ -134,7 +140,57 @@ def correr_saga(s):
     # (CFG['reintentos_comp'], con espera) hasta 'OK'; luego marca 'COMPENSADO' y registra 'comp_ok'.
     # Estado final: RECHAZADA si fallo el paso 0, COMPENSADA en otro caso.
     # AL TERMINAR: s['estado'] = el estado final y registra {'tipo': 'fin', 'op': ..., 'estado': ...}.
-    raise NotImplementedError('TODO: completa esta funcion')
+    pasos, op = CFG['pasos'], s['op']
+
+    # FASE 1: avanzar en orden, saltando lo que ya esta OK (por si se retoma tras una caida)
+    if s['fallo'] is None:
+        for n, p in enumerate(pasos):
+            if s['pasos'][n]['estado'] == 'OK':
+                continue
+            intentos = CFG['reintentos_final'] if p.get('reintentable') else 1
+            for k in range(intentos):
+                if k:
+                    time.sleep(CFG['espera_reintento'])
+                registrar({'tipo': 'paso_intento', 'op': op, 'paso': n, 'nombre': p['nombre'], 'intento': k + 1})
+                resultado = llamar_paso(s, n, p['accion'])
+                if resultado == 'OK':
+                    break
+            if resultado == 'OK':
+                s['pasos'][n]['estado'] = 'OK'
+                registrar({'tipo': 'paso_ok', 'op': op, 'paso': n, 'nombre': p['nombre']})
+                continue
+            s['pasos'][n]['estado'] = 'FALLO'
+            s['motivo'] = '%s en %s' % (resultado, p['nombre'])
+            if p.get('reintentable'):
+                # ya paso el pivote: no se compensa, solo queda sin notificar
+                return terminar(s, 'COMPLETADA_SIN_NOTIFICAR')
+            s['fallo'], s['incierto'] = n, resultado == 'SIN_RESPUESTA'
+            registrar({'tipo': 'paso_fallo', 'op': op, 'paso': n, 'nombre': p['nombre'],
+                       'motivo': s['motivo'], 'incierto': s['incierto']})
+            break
+        else:
+            return terminar(s, 'COMPLETADA')
+
+    # FASE 2: compensar en orden inverso lo hecho (y el paso fallado si no se sabe si alcanzo a ejecutarse)
+    for n in range(s['fallo'], -1, -1):
+        p, paso = pasos[n], s['pasos'][n]
+        pendiente = paso['estado'] == 'OK' or (n == s['fallo'] and s['incierto'] and paso['estado'] != 'COMPENSADO')
+        if not pendiente or 'compensa' not in p:     # el pivote no se compensa
+            continue
+        for _ in range(CFG['reintentos_comp']):
+            if llamar_paso(s, n, p['compensa']) == 'OK':
+                paso['estado'] = 'COMPENSADO'
+                registrar({'tipo': 'comp_ok', 'op': op, 'paso': n, 'nombre': p['nombre']})
+                break
+            time.sleep(CFG['espera_reintento'])
+    terminar(s, 'RECHAZADA' if s['fallo'] == 0 else 'COMPENSADA')
+
+
+def terminar(s, estado):
+    """Fija el estado final y registra 'fin' bajo el mismo cerrojo, para que nunca se vea uno sin el otro."""
+    with CERROJO:
+        s['estado'] = estado
+        registrar({'tipo': 'fin', 'op': s['op'], 'estado': estado})
 
 
 def recuperar():
