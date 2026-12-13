@@ -202,7 +202,45 @@ def recuperar():
     # 'recursos'), 'paso_ok' -> paso OK, 'paso_fallo' -> paso FALLO y s['fallo'], s['incierto'],
     # s['motivo'], 'comp_ok' -> paso COMPENSADO, 'fin' -> s['estado'].
     # 3. Para cada saga que siga EN_CURSO lanza threading.Thread(target=correr_saga, args=(s,)).
-    raise NotImplementedError('TODO: completa esta funcion')
+    global SEQ
+    if not os.path.exists(RUTA_BIT):
+        return
+    with open(RUTA_BIT, encoding='utf-8') as f:
+        lineas = f.readlines()
+    if lineas and not lineas[-1].endswith('\n'):
+        # la ultima linea quedo cortada: se cierra para que lo nuevo no se pegue a ella
+        with open(RUTA_BIT, 'a', encoding='utf-8') as f:
+            f.write('\n')
+    with CERROJO:
+        mayor_lamport = 0
+        for linea in lineas:
+            try:
+                e = json.loads(linea)
+            except ValueError:
+                continue
+            EVENTOS.append(e)
+            SEQ = max(SEQ, e.get('seq', 0))
+            mayor_lamport = max(mayor_lamport, e.get('lamport', 0))
+            tipo, op = e.get('tipo'), e.get('op')
+            if tipo == 'inicio':
+                SAGAS[op] = nueva_saga(op, e.get('solicitante'), e.get('recursos'))
+                continue
+            s = SAGAS.get(op)
+            if s is None:
+                continue
+            if tipo == 'paso_ok':
+                s['pasos'][e['paso']]['estado'] = 'OK'
+            elif tipo == 'paso_fallo':
+                s['pasos'][e['paso']]['estado'] = 'FALLO'
+                s['fallo'], s['incierto'], s['motivo'] = e['paso'], e.get('incierto', False), e.get('motivo')
+            elif tipo == 'comp_ok':
+                s['pasos'][e['paso']]['estado'] = 'COMPENSADO'
+            elif tipo == 'fin':
+                s['estado'] = e['estado']
+        reloj.recibir(mayor_lamport)          # el reloj sigue desde donde quedo, no vuelve a 0
+        pendientes = [s for s in SAGAS.values() if s['estado'] == 'EN_CURSO']
+    for s in pendientes:
+        threading.Thread(target=correr_saga, args=(s,), daemon=True).start()
 
 
 # ------------------------------------------------------------------ lo de abajo ya viene resuelto
