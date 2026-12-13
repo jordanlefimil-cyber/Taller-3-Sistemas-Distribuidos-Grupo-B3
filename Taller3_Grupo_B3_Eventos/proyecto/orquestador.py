@@ -84,7 +84,10 @@ def registrar(evento):
 def difundir(entrada):
     """Manda el evento a todas las pantallas conectadas por WebSocket."""
     # Recorre app.conexiones() y envia entrada a cada una con conexion.enviar(entrada).
+    # Solo a pantallas que ya recibieron su estado inicial (ver al_conectar): mini.py agrega la conexion
+    # antes de llamar a al_conectar, y sin esto un evento podria llegar antes del estado o repetirse.
     for conexion in app.conexiones():
+        if getattr(conexion, 'lista', False):
             conexion.enviar(entrada)
 
 
@@ -106,6 +109,7 @@ def al_conectar(conexion):
                     for ev in EVENTOS:
                         if ev.get('seq', 0) > desde:
                          conexion.enviar(ev)
+            conexion.lista = True
 
 
 # ------------------------------------------------------------------ la saga
