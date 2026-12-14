@@ -14,8 +14,6 @@ Todo el contrato (rutas, campos, puertos, capacidades) vive en `config.json`: **
 - `orquestador.py`, `gateway.py`
 - `lamport.py` (módulo extra: Relojes lógicos de Lamport)
 
-Al terminar, **agrega al final de este README** los integrantes del grupo, el reparto de tareas y la comparación teórica pedida en el enunciado técnico.
-
 Los demás archivos ya vienen resueltos y no se modifican (`mini.py`, `almacen.py`, `cfg.py`, `wscliente.py`, `pantalla.py`, `cliente.py`, `iniciar.py`, `prueba.py`).
 
 ## Servicios
@@ -26,23 +24,29 @@ Los demás archivos ya vienen resueltos y no se modifican (`mini.py`, `almacen.p
 | sonido | 4102 | /equipos | sql | 3 |
 | catering | 4103 | /servicios | kv | 4 |
 
-## Integrantes del grupo
-- **[LEFIMIL ASTETE, JORDÁN PATRICIO]**
-- **[GUTIERREZ FUENTES, CRISTIAN FERNANDO]**
-- **[COLLAO MONTERO, IVAN OSVALDO MAXIMILIANO]**
-- **[VALLADARES MAMANI, PABLO DANIEL]**
+## Integrantes
+- `Jordan Lefimil` : Servicio.py y Websocket
+- `Pablo Valladares` :  lamport.py 
+- `Cristian Gutierrez` : Gateway.py, Depuracion y Levantar el proyecto
+- `Ivan Collao` : todo Saga en Orquestador.py 
 
-## Reparto de tareas
-- **`bloqueo.py` y `servicio.py`:** **[LEFIMIL ASTETE, JORDÁN PATRICIO]**
-- **`gateway.py`:** **[Nombre(s)]**
-- **`orquestador.py`:** **[Nombre(s)]**
-- **`lamport.py`:** **[VALLADARES MAMANI, PABLO DANIEL]**
-- **Pruebas, depuración y `salida.txt`:** **[Nombre(s)]**
+## Comparacion Teorica
+"porque se uso SAGA en vez de solo 2PC?"
 
-## Comparación teórica: Saga vs. 2PC y particiones de red (CAP)
+Los tres servicios (sala, catering y sonido) cuentan con su propio almacen y en bases de datos
+distintas, por lo que esto genera que el proceso para que funcionen sea muy lento, al usar Saga, 
+pueden funcionar de manera mas independiente reduciendo el costo de tiempo, permitiendo que los 
+sistemas puedan funcionar de manera paralela sin generar errores, especialmente que el 
+coordinador se caiga, porque con 2PC todo el sistema se cae, mientras que con Saga al ser sus 
+procesos mas atomicos, pueden responder con una compensacion hasta que el servicio de coordinador se reactive:
 
-### Saga vs. Commit en Dos Fases (2PC)
-Usamos una **saga** en lugar de **2PC** porque cada servicio (*sala*, *sonido* y *catering*) administra su propio almacén y estado de forma independiente. En 2PC, el coordinador mantiene bloqueos y recursos retenidos de forma síncrona mientras todos los participantes preparan y confirman, lo que acopla los servicios y reduce la disponibilidad si alguno falla o tarda. Con la saga, cada paso avanza y, si falla una reserva o el pivote (`emitir` en el paso 3) —o hay `SIN_RESPUESTA`—, se compensa en orden inverso (`soltar`) reintentando hasta 30 veces cada 0,3 s. Una vez emitido el pivote no hay vuelta atrás, el último paso (`notificar`) se reintenta hasta 4 veces (terminando en `COMPLETADA_SIN_NOTIFICAR` si no resulta), y la bitácora persistente (`datos/bitacora.log` con `flush` y `fsync`) permite retomar sagas tras un reinicio sin repetir pasos ya hechos.
+- Consistencia: el orquestador registra los eventos en una bitacora, por lo que si se cae, 
+ya sabe por donde hay que volver a empezar
 
-### Efecto de un corte de red según CAP
-Si se corta la red (partición **P**) entre el orquestador y un servicio, el sistema debe priorizar entre **Consistencia (C)** o **Disponibilidad (A)** en las operaciones afectadas. Ante un *timeout* de 2,0 s o falta de respuesta (`SIN_RESPUESTA`), el orquestador prioriza la **consistencia** del estado y los cupos: compensa lo ya reservado para no dejar recursos colgados ni estados ambiguos (o marca `COMPLETADA_SIN_NOTIFICAR` si falla la notificación final tras los reintentos). Si en cambio se prioriza **disponibilidad** consultando estados locales o reintentando mientras dura el corte, puede haber respuestas parciales o desactualizadas hasta que vuelva la red, momento en que la idempotencia por `id_evento` y la bitácora ayudan a mantener la coherencia al reanudar.
+- Disponibilidad: hay Timeout en el Gateway, asi que el sistema de ingresos de solicitud no se
+ cae, aunque eso no implica que los acepte, ademas que si no termina un proceso, al ser Saga,
+ hay un sistema de compensacion ante errores
+
+- Particion: el orquestador se cae y las solicitudes quedan sin respuesta, por lo que estas aunque
+ se ingresen, por el Timeout no se aceptan directamente en el caso de nuevas solicitudes, pero da 
+ tiempo a los otros procesos a terminar o compenzar cuando sea necesario.
